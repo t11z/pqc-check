@@ -1,0 +1,54 @@
+# pqc-check for Azure Pipelines (step template).
+#
+# resources:
+#   repositories:
+#     - repository: pqc-check
+#       type: github
+#       name: t11z/pqc-check
+#       ref: refs/tags/v0.1.0
+#       endpoint: <your GitHub service connection>
+#
+# steps:
+#   - checkout: self
+#   - template: integrations/azure-devops/pqc-check.yml@pqc-check
+#
+# Findings are published as test results; the SARIF file goes to the CodeAnalysisLogs
+# artifact, which the "SARIF SAST Scans Tab" extension and Advanced Security display.
+
+parameters:
+  - name: path
+    type: string
+    default: $(Build.SourcesDirectory)
+  - name: args
+    type: string
+    default: ""
+  - name: version
+    type: string
+    default: "0.1.0"
+
+steps:
+  - task: UsePythonVersion@0
+    inputs:
+      versionSpec: "3.x"
+    displayName: Use Python 3
+
+  - script: |
+      python -m pip install --disable-pip-version-check --quiet "pqc-check @ https://github.com/t11z/pqc-check/archive/refs/tags/v${{ parameters.version }}.tar.gz"
+      mkdir -p "$(Build.ArtifactStagingDirectory)/CodeAnalysisLogs"
+      pqc-check scan "${{ parameters.path }}" ${{ parameters.args }} --output junit="$(Agent.TempDirectory)/pqc-check.xml" --output sarif="$(Build.ArtifactStagingDirectory)/CodeAnalysisLogs/pqc-check.sarif"
+    displayName: pqc-check
+
+  - task: PublishTestResults@2
+    condition: always()
+    inputs:
+      testResultsFormat: JUnit
+      testResultsFiles: $(Agent.TempDirectory)/pqc-check.xml
+      testRunTitle: pqc-check
+    displayName: Publish pqc-check results
+
+  - task: PublishBuildArtifacts@1
+    condition: always()
+    inputs:
+      PathtoPublish: $(Build.ArtifactStagingDirectory)/CodeAnalysisLogs
+      ArtifactName: CodeAnalysisLogs
+    displayName: Publish SARIF

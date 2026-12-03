@@ -1,0 +1,24 @@
+// pqc-check for Jenkins (declarative pipeline). Needs Docker on the agent, the JUnit
+// plugin, and optionally the Warnings Next Generation plugin for the SARIF view.
+pipeline {
+  agent any
+  stages {
+    stage('pqc-check') {
+      agent {
+        docker {
+          image 'ghcr.io/t11z/pqc-check:0.1.0'
+          reuseNode true
+        }
+      }
+      steps {
+        sh 'pqc-check scan . --output junit=pqc-check.xml --output sarif=pqc-check.sarif'
+      }
+      post {
+        always {
+          junit allowEmptyResults: true, testResults: 'pqc-check.xml'
+          recordIssues enabledForFailure: true, tools: [sarif(pattern: 'pqc-check.sarif', id: 'pqc-check', name: 'pqc-check')]
+        }
+      }
+    }
+  }
+}

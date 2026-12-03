@@ -1,0 +1,7 @@
+- id: pqc-check
+  name: pqc-check
+  description: Post-quantum cryptography readiness gate.
+  entry: pqc-check scan
+  language: python
+  pass_filenames: false
+  always_run: true

@@ -1,0 +1,496 @@
+# Classical asymmetric primitives (RSA, ECDSA, EdDSA, ECDH, DH, DSA) in code and build
+# files. These are inventory findings for phase 2 (signatures and authentication): they
+# are not exploitable today, but every one of them has to be migrated or wrapped behind
+# an algorithm-agile interface before quantum computers can forge signatures.
+
+[[rule]]
+id = "PQC-PRIM-001"
+title = "Classical asymmetric crypto in JavaScript/TypeScript"
+category = "primitive"
+level = "warning"
+phase = 2
+files = ["**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs", "**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts", "**/*.vue", "**/*.svelte"]
+exclude = [
+  "**/test/**", "**/tests/**", "**/__tests__/**", "**/spec/**", "**/testdata/**",
+  "**/src/test/**", "**/*.test.*", "**/*.spec.*", "**/test_*.py", "**/*_test.py",
+  "**/*_test.go", "**/*Tests/**", "**/Tests/**",
+]
+message = """
+The code generates, imports or uses an RSA, ECDSA, EdDSA, ECDH or DH key. Signatures and
+key agreement built on these algorithms are broken by a cryptographically relevant
+quantum computer."""
+remediation = """
+Inventory the use. For key agreement, prefer TLS 1.3 with the hybrid X25519MLKEM768 group.
+For signatures, keep the algorithm configurable (key type and algorithm identifier stored
+with the key) so ML-DSA (FIPS 204) can replace it without a data migration."""
+references = ["https://csrc.nist.gov/pubs/fips/204/final", "https://csrc.nist.gov/pubs/ir/8547/ipd"]
+[rule.match]
+type = "regex"
+pattern = '''(\bgenerateKeyPair(Sync)?\s*\(\s*["'](rsa|rsa-pss|ec|ed25519|ed448|x25519|x448|dsa|dh)["']|\bcreateECDH\s*\(|\bcreateDiffieHellman(Group)?\s*\(|\bcreateSign\s*\(|\bcreateVerify\s*\(|\bname\s*:\s*["'](RSASSA-PKCS1-v1_5|RSA-PSS|ECDSA|ECDH|Ed25519|X25519)["']|\bnamedCurve\s*:\s*["']P-(256|384|521)["']|\bnew\s+NodeRSA\s*\(|\bforge\.pki\.(rsa|ed25519)\b|\bnew\s+(ec|EC|eddsa|EdDSA)\s*\(\s*["'](p256|p384|p521|secp256k1|ed25519|curve25519)["']|\bnacl\.(sign|box)\b|\b(secp256k1|ed25519|x25519)\.(sign|verify|getPublicKey|getSharedSecret)\s*\()'''
+
+[[rule.examples]]
+path = "src/keys.ts"
+content = '''
+const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+'''
+expect = 1
+
+[[rule.examples]]
+path = "src/webcrypto.js"
+content = '''
+const key = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign"]);
+'''
+expect = 1
+
+[[rule.examples]]
+path = "src/hash.ts"
+content = '''
+const digest = createHash('sha256').update(data).digest('hex');
+'''
+expect = 0
+
+[[rule]]
+id = "PQC-PRIM-002"
+title = "Classical asymmetric crypto in Python"
+category = "primitive"
+level = "warning"
+phase = 2
+files = ["**/*.py", "**/*.pyi"]
+exclude = [
+  "**/test/**", "**/tests/**", "**/__tests__/**", "**/spec/**", "**/testdata/**",
+  "**/src/test/**", "**/*.test.*", "**/*.spec.*", "**/test_*.py", "**/*_test.py",
+  "**/*_test.go", "**/*Tests/**", "**/Tests/**",
+]
+message = """
+The code uses RSA, DSA, ECDSA, EdDSA, ECDH or DH keys. These are broken by a
+cryptographically relevant quantum computer."""
+remediation = """
+Inventory the use and keep the algorithm configurable. For signatures plan ML-DSA
+(FIPS 204); for key agreement use hybrid ML-KEM (FIPS 203) or TLS 1.3 with X25519MLKEM768."""
+references = ["https://csrc.nist.gov/pubs/fips/204/final"]
+[rule.match]
+type = "regex"
+pattern = '''(\b(rsa|dsa|dh)\.generate_(private_key|parameters)\s*\(|\bec\.generate_private_key\s*\(|\bec\.(ECDSA|ECDH|SECP256R1|SECP384R1|SECP521R1|SECP256K1)\s*\(|\b(Ed25519|Ed448|X25519|X448)PrivateKey\.(generate|from_private_bytes)\s*\(|\bfrom\s+Crypto(dome)?\.PublicKey\s+import\s+\w*(RSA|DSA|ECC)|\bfrom\s+Crypto(dome)?\.Signature\s+import\b|\b(RSA|DSA|ECC)\.(generate|import_key|importKey|construct)\s*\(|\bimport\s+rsa\b|\bfrom\s+ecdsa\s+import\b|\bnacl\.signing\b|\bparamiko\.(RSAKey|ECDSAKey|Ed25519Key|DSSKey)\b)'''
+
+[[rule.examples]]
+path = "app/sign.py"
+content = '''
+private_key = ec.generate_private_key(ec.SECP256R1())
+'''
+expect = 1
+
+[[rule.examples]]
+path = "app/legacy.py"
+content = '''
+from Crypto.PublicKey import RSA
+'''
+expect = 1
+
+[[rule.examples]]
+path = "app/hash.py"
+content = '''
+digest = hashlib.sha256(payload).hexdigest()
+'''
+expect = 0
+
+[[rule]]
+id = "PQC-PRIM-003"
+title = "Classical asymmetric crypto in Go"
+category = "primitive"
+level = "warning"
+phase = 2
+files = ["**/*.go"]
+exclude = [
+  "**/test/**", "**/tests/**", "**/__tests__/**", "**/spec/**", "**/testdata/**",
+  "**/src/test/**", "**/*.test.*", "**/*.spec.*", "**/test_*.py", "**/*_test.py",
+  "**/*_test.go", "**/*Tests/**", "**/Tests/**",
+]
+message = """
+The code imports or uses Go's RSA, ECDSA, Ed25519, ECDH, DSA or x/crypto curve packages.
+These algorithms are broken by a cryptographically relevant quantum computer."""
+remediation = """
+Inventory the use. Go 1.24+ offers crypto/mlkem and enables X25519MLKEM768 in crypto/tls
+by default; keep signature algorithms behind an interface so ML-DSA can be introduced."""
+references = ["https://pkg.go.dev/crypto/mlkem"]
+[rule.match]
+type = "regex"
+pattern = '''"(crypto/(rsa|ecdsa|ed25519|ecdh|dsa|elliptic)|golang\.org/x/crypto/(ed25519|curve25519|nacl/(box|sign)))"'''
+
+[[rule.examples]]
+path = "internal/sign/sign.go"
+content = '''
+import (
+	"crypto/ecdsa"
+	"crypto/rand"
+)
+'''
+expect = 1
+
+[[rule.examples]]
+path = "internal/kem/kem.go"
+content = '''
+import "crypto/mlkem"
+'''
+expect = 0
+
+[[rule]]
+id = "PQC-PRIM-004"
+title = "Classical asymmetric crypto in Rust code"
+category = "primitive"
+level = "warning"
+phase = 2
+files = ["**/*.rs"]
+exclude = [
+  "**/test/**", "**/tests/**", "**/__tests__/**", "**/spec/**", "**/testdata/**",
+  "**/src/test/**", "**/*.test.*", "**/*.spec.*", "**/test_*.py", "**/*_test.py",
+  "**/*_test.go", "**/*Tests/**", "**/Tests/**",
+]
+message = """
+The code uses RSA, ECDSA, EdDSA or ECDH types. These are broken by a cryptographically
+relevant quantum computer."""
+remediation = """
+Inventory the use and keep the algorithm behind a trait. ML-DSA and ML-KEM are available
+via aws-lc-rs and the RustCrypto ml-dsa / ml-kem crates."""
+references = ["https://csrc.nist.gov/pubs/fips/204/final"]
+[rule.match]
+type = "regex"
+pattern = '''(\buse\s+(rsa|ed25519_dalek|x25519_dalek|p256|p384|p521|k256|ecdsa|secp256k1)::|\b(RsaPrivateKey|RsaPublicKey|SigningKey<NistP\d+>|EcdsaKeyPair|Ed25519KeyPair|RsaKeyPair)\b|\bsignature::(ECDSA|ED25519|RSA)_\w+|\bagreement::(X25519|ECDH_P256|ECDH_P384)\b)'''
+
+[[rule.examples]]
+path = "src/token.rs"
+content = '''
+use ed25519_dalek::{Signer, SigningKey};
+'''
+expect = 1
+
+[[rule.examples]]
+path = "src/hash.rs"
+content = '''
+use sha2::{Digest, Sha256};
+'''
+expect = 0
+
+[[rule]]
+id = "PQC-PRIM-005"
+title = "Classical asymmetric crypto dependency"
+category = "primitive"
+level = "warning"
+phase = 2
+files = [
+  "**/Cargo.toml", "**/package.json", "**/requirements*.txt", "**/pyproject.toml",
+  "**/go.mod", "**/Gemfile", "**/composer.json", "**/pom.xml", "**/build.gradle",
+  "**/build.gradle.kts", "**/*.csproj", "**/Package.swift",
+]
+message = """
+The project depends on a library whose purpose is a classical asymmetric algorithm (RSA,
+ECDSA, EdDSA, secp256k1, X25519, NaCl box/sign). This is an inventory finding: the usage
+behind it needs a migration plan."""
+remediation = """
+Record where the dependency is used. Where the library only serves signatures or key
+agreement, plan its replacement with ML-DSA / ML-KEM capable libraries."""
+references = ["https://csrc.nist.gov/pubs/ir/8547/ipd"]
+once_per_file = true
+[rule.match]
+type = "regex"
+pattern = '''(^|["'\s<])(rsa|node-rsa|ed25519-dalek|x25519-dalek|p256|p384|k256|ecdsa|elliptic|secp256k1|@noble/curves|@noble/ed25519|tweetnacl|libsodium-wrappers|python-jose|pycryptodome|pycryptodomex|PyNaCl|github\.com/btcsuite/btcd/btcec|rbnacl|ed25519|paragonie/sodium_compat|phpseclib/phpseclib|bcprov-jdk\w*|BouncyCastle(\.Cryptography)?)(["'\s=<>~^@:,]|$)'''
+flags = ["i"]
+
+[[rule.examples]]
+path = "package.json"
+content = '''
+{
+  "dependencies": {
+    "@noble/curves": "^1.4.0"
+  }
+}
+'''
+expect = 1
+
+[[rule.examples]]
+path = "Cargo.toml"
+content = '''
+[dependencies]
+ed25519-dalek = "2"
+'''
+expect = 1
+
+[[rule.examples]]
+path = "package.json"
+content = '''
+{
+  "dependencies": {
+    "@noble/hashes": "^1.4.0"
+  }
+}
+'''
+expect = 0
+
+[[rule]]
+id = "PQC-PRIM-006"
+title = "Classical asymmetric crypto on the JVM"
+category = "primitive"
+level = "warning"
+phase = 2
+files = ["**/*.java", "**/*.kt", "**/*.kts", "**/*.scala", "**/*.groovy"]
+exclude = [
+  "**/test/**", "**/tests/**", "**/__tests__/**", "**/spec/**", "**/testdata/**",
+  "**/src/test/**", "**/*.test.*", "**/*.spec.*", "**/test_*.py", "**/*_test.py",
+  "**/*_test.go", "**/*Tests/**", "**/Tests/**",
+]
+message = """
+The code requests an RSA, EC, EdDSA, DSA, DH or XDH key pair, signature or key agreement
+from the JCA. These algorithms are broken by a cryptographically relevant quantum computer."""
+remediation = """
+Inventory the use and load algorithm names from configuration. JDK 24+ ships ML-KEM
+(JEP 496) and ML-DSA (JEP 497) in the JCA."""
+references = ["https://openjdk.org/jeps/496", "https://openjdk.org/jeps/497"]
+[rule.match]
+type = "regex"
+pattern = '''\b(KeyPairGenerator|KeyFactory|KeyAgreement|Signature)\.getInstance\s*\(\s*"(RSA|RSASSA-PSS|EC|ECDSA|ECDH|EdDSA|Ed25519|Ed448|XDH|X25519|X448|DSA|DH|DiffieHellman|SHA\d+with(RSA|ECDSA|DSA)\w*)"'''
+
+[[rule.examples]]
+path = "src/main/java/Keys.java"
+content = '''
+KeyPairGenerator kpg = KeyPairGenerator.getInstance("EC");
+'''
+expect = 1
+
+[[rule.examples]]
+path = "src/main/java/Keys.java"
+content = '''
+KeyPairGenerator kpg = KeyPairGenerator.getInstance("ML-DSA");
+'''
+expect = 0
+
+[[rule]]
+id = "PQC-PRIM-007"
+title = "Classical asymmetric crypto in .NET or PowerShell"
+category = "primitive"
+level = "warning"
+phase = 2
+files = ["**/*.cs", "**/*.vb", "**/*.fs", "**/*.ps1", "**/*.psm1"]
+exclude = [
+  "**/test/**", "**/tests/**", "**/__tests__/**", "**/spec/**", "**/testdata/**",
+  "**/src/test/**", "**/*.test.*", "**/*.spec.*", "**/test_*.py", "**/*_test.py",
+  "**/*_test.go", "**/*Tests/**", "**/Tests/**",
+]
+message = """
+The code creates RSA, ECDsa, ECDiffieHellman, DSA or Diffie-Hellman objects. These
+algorithms are broken by a cryptographically relevant quantum computer."""
+remediation = """
+Inventory the use and keep the algorithm configurable. .NET 10 adds MLKem and MLDsa in
+System.Security.Cryptography."""
+references = ["https://learn.microsoft.com/dotnet/standard/security/cryptography-model"]
+[rule.match]
+type = "regex"
+pattern = '''\b(RSA|ECDsa|ECDiffieHellman|DSA)(\.Create\s*\(|CryptoServiceProvider\b|Cng\b|OpenSsl\b)|\bECDiffieHellman(Cng|OpenSsl)?\b|\bnew\s+RSACryptoServiceProvider\b|\[System\.Security\.Cryptography\.(RSA|ECDsa|DSA)\w*\]'''
+
+[[rule.examples]]
+path = "src/Signer.cs"
+content = '''
+using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+'''
+expect = 1
+
+[[rule.examples]]
+path = "src/Hasher.cs"
+content = '''
+using var sha = SHA256.Create();
+'''
+expect = 0
+
+[[rule]]
+id = "PQC-PRIM-008"
+title = "Classical asymmetric crypto in PHP"
+category = "primitive"
+level = "warning"
+phase = 2
+files = ["**/*.php"]
+exclude = [
+  "**/test/**", "**/tests/**", "**/__tests__/**", "**/spec/**", "**/testdata/**",
+  "**/src/test/**", "**/*.test.*", "**/*.spec.*", "**/test_*.py", "**/*_test.py",
+  "**/*_test.go", "**/*Tests/**", "**/Tests/**",
+]
+message = """
+The code generates or uses RSA, EC or EdDSA keys (OpenSSL, sodium or phpseclib). These
+algorithms are broken by a cryptographically relevant quantum computer."""
+remediation = """
+Inventory the use and keep the algorithm configurable so ML-DSA can replace it once your
+crypto library supports it."""
+references = ["https://csrc.nist.gov/pubs/fips/204/final"]
+[rule.match]
+type = "regex"
+pattern = '''(\bopenssl_(pkey_new|sign|verify|pkey_derive)\s*\(|\bOPENSSL_KEYTYPE_(RSA|EC|DSA|DH)\b|\bsodium_crypto_(sign|box|kx|scalarmult)\w*\s*\(|\bphpseclib\d?\\Crypt\\(RSA|EC|DSA)\b)'''
+
+[[rule.examples]]
+path = "src/Keys.php"
+content = '''
+$key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 3072]);
+'''
+expect = 1
+
+[[rule.examples]]
+path = "src/Hash.php"
+content = '''
+$digest = hash('sha256', $payload);
+'''
+expect = 0
+
+[[rule]]
+id = "PQC-PRIM-009"
+title = "Classical asymmetric crypto in Ruby"
+category = "primitive"
+level = "warning"
+phase = 2
+files = ["**/*.rb", "**/*.rake"]
+exclude = [
+  "**/test/**", "**/tests/**", "**/__tests__/**", "**/spec/**", "**/testdata/**",
+  "**/src/test/**", "**/*.test.*", "**/*.spec.*", "**/test_*.py", "**/*_test.py",
+  "**/*_test.go", "**/*Tests/**", "**/Tests/**",
+]
+message = """
+The code uses OpenSSL RSA, EC, DSA or DH keys, or Ed25519/NaCl signing. These algorithms
+are broken by a cryptographically relevant quantum computer."""
+remediation = """
+Inventory the use and keep the algorithm configurable so ML-DSA can replace it."""
+references = ["https://csrc.nist.gov/pubs/fips/204/final"]
+[rule.match]
+type = "regex"
+pattern = '''(\bOpenSSL::PKey::(RSA|EC|DSA|DH)\b|\bOpenSSL::PKey\.generate_key\s*\(\s*["'](RSA|EC|ED25519|X25519)["']|\bEd25519::SigningKey\b|\bRbNaCl::(Signatures|Box|PrivateKey)\b)'''
+
+[[rule.examples]]
+path = "lib/signer.rb"
+content = '''
+key = OpenSSL::PKey::EC.generate("prime256v1")
+'''
+expect = 1
+
+[[rule.examples]]
+path = "lib/hash.rb"
+content = '''
+digest = OpenSSL::Digest::SHA256.hexdigest(data)
+'''
+expect = 0
+
+[[rule]]
+id = "PQC-PRIM-010"
+title = "Classical asymmetric crypto in C/C++"
+category = "primitive"
+level = "warning"
+phase = 2
+files = ["**/*.c", "**/*.h", "**/*.cc", "**/*.cpp", "**/*.cxx", "**/*.hpp", "**/*.hh", "**/*.m", "**/*.mm"]
+exclude = [
+  "**/test/**", "**/tests/**", "**/__tests__/**", "**/spec/**", "**/testdata/**",
+  "**/src/test/**", "**/*.test.*", "**/*.spec.*", "**/test_*.py", "**/*_test.py",
+  "**/*_test.go", "**/*Tests/**", "**/Tests/**",
+]
+message = """
+The code calls OpenSSL, libsodium, mbedTLS or wolfSSL APIs for RSA, ECDSA, EdDSA, ECDH,
+DSA or DH. These algorithms are broken by a cryptographically relevant quantum computer."""
+remediation = """
+Inventory the use. OpenSSL 3.5+ provides ML-KEM and ML-DSA through the EVP_PKEY API; move
+to algorithm-agnostic EVP calls with the algorithm name taken from configuration."""
+references = ["https://openssl-library.org/news/openssl-3.5-notes/"]
+[rule.match]
+type = "regex"
+pattern = '''\b(RSA_(new|generate_key\w*|sign|verify|public_encrypt|private_decrypt)|EC_KEY_\w+|ECDSA_(sign|verify|do_sign|do_verify)|ECDH_compute_key|DSA_(new|generate\w*|sign|verify)|DH_(new|generate\w*|compute_key)|EVP_PKEY_(RSA|EC|ED25519|ED448|X25519|X448|DSA|DH)\b|EVP_PKEY_CTX_new_id\s*\(\s*EVP_PKEY_(RSA|EC|ED25519|X25519)|crypto_sign_(keypair|detached|ed25519\w*)|crypto_box_(keypair|easy)|crypto_kx_\w+|crypto_scalarmult\w*|mbedtls_(rsa|ecdsa|ecdh|ecp|pk_setup)\w*|wc_(Rsa|Ecc|ed25519|curve25519)\w*)\s*\(?'''
+
+[[rule.examples]]
+path = "src/sign.c"
+content = '''
+EVP_PKEY_CTX *ctx = EVP_PKEY_CTX_new_id(EVP_PKEY_EC, NULL);
+'''
+expect = 1
+
+[[rule.examples]]
+path = "src/hash.c"
+content = '''
+EVP_DigestInit_ex(mdctx, EVP_sha256(), NULL);
+'''
+expect = 0
+
+[[rule]]
+id = "PQC-PRIM-011"
+title = "Classical asymmetric crypto in Swift"
+category = "primitive"
+level = "warning"
+phase = 2
+files = ["**/*.swift"]
+exclude = [
+  "**/test/**", "**/tests/**", "**/__tests__/**", "**/spec/**", "**/testdata/**",
+  "**/src/test/**", "**/*.test.*", "**/*.spec.*", "**/test_*.py", "**/*_test.py",
+  "**/*_test.go", "**/*Tests/**", "**/Tests/**",
+]
+message = """
+The code uses CryptoKit or Security framework P-256/P-384/P-521, Curve25519 or RSA keys.
+These algorithms are broken by a cryptographically relevant quantum computer."""
+remediation = """
+Inventory the use. Recent CryptoKit releases add ML-KEM and ML-DSA; keep the key type
+configurable so they can replace the classical keys."""
+references = ["https://developer.apple.com/documentation/cryptokit"]
+[rule.match]
+type = "regex"
+pattern = '''\b(P256|P384|P521|Curve25519)\.(Signing|KeyAgreement)\b|\bkSecAttrKeyType(RSA|EC|ECSECPrimeRandom)\b'''
+
+[[rule.examples]]
+path = "Sources/App/Signer.swift"
+content = '''
+let key = P256.Signing.PrivateKey()
+'''
+expect = 1
+
+[[rule.examples]]
+path = "Sources/App/Hash.swift"
+content = '''
+let digest = SHA256.hash(data: data)
+'''
+expect = 0
+
+[[rule]]
+id = "PQC-PRIM-012"
+title = "Classical key generation in scripts and tooling"
+category = "primitive"
+level = "warning"
+phase = 2
+files = [
+  "**/*.sh", "**/*.bash", "**/*.zsh", "**/*.ps1", "**/*.psm1", "**/Dockerfile*",
+  "**/Containerfile*", "**/Makefile", "**/*.mk", "**/*.yaml", "**/*.yml", "**/Jenkinsfile",
+  "**/*.md", "**/Justfile", "**/justfile", "**/Taskfile*",
+]
+exclude = [
+  "**/test/**", "**/tests/**", "**/__tests__/**", "**/spec/**", "**/testdata/**",
+  "**/src/test/**", "**/*.test.*", "**/*.spec.*", "**/test_*.py", "**/*_test.py",
+  "**/*_test.go", "**/*Tests/**", "**/Tests/**",
+]
+message = """
+The script generates a classical key pair or certificate (RSA, EC, Ed25519, DSA). Keys
+generated today are long-lived and need a migration path."""
+remediation = """
+Record the key in your crypto inventory with its lifetime. Prefer short-lived keys
+issued by a central CA or KMS so rotation to ML-DSA becomes a configuration change."""
+references = ["https://csrc.nist.gov/pubs/ir/8547/ipd"]
+[rule.match]
+type = "regex"
+pattern = '''(\bopenssl\s+(genrsa|gendsa|dhparam|ecparam\s+[^\n]*-genkey)\b|\bopenssl\s+genpkey\s+[^\n]*-algorithm\s+["']?(RSA|RSA-PSS|EC|ED25519|ED448|X25519|X448|DSA|DH)\b|\bopenssl\s+req\s+[^\n]*-newkey\s+["']?(rsa|ec|ed25519|ed448|dsa)\b|\bssh-keygen\s+[^\n]*-t\s+["']?(rsa|dsa|ecdsa|ed25519)\b|\bkeytool\s+[^\n]*-keyalg\s+["']?(RSA|EC|DSA|Ed25519|EdDSA)\b|\bstep\s+(crypto\s+keypair|certificate\s+create)\b[^\n]*--kty[\s=]["']?(RSA|EC|OKP)\b|\bNew-SelfSignedCertificate\b[^\n]*-KeyAlgorithm\s+["']?(RSA|ECDSA_\w+)\b|\bcfssl\s+gencert\b|\bmkcert\b\s)'''
+flags = ["i"]
+
+[[rule.examples]]
+path = "scripts/dev-certs.sh"
+content = '''
+openssl req -x509 -newkey rsa:4096 -keyout key.pem -out cert.pem -days 365 -nodes
+'''
+expect = 1
+
+[[rule.examples]]
+path = "scripts/deploy-key.sh"
+content = '''
+ssh-keygen -t ed25519 -f deploy_key -N ""
+'''
+expect = 1
+
+[[rule.examples]]
+path = "scripts/hash.sh"
+content = '''
+openssl dgst -sha256 release.tar.gz
+'''
+expect = 0

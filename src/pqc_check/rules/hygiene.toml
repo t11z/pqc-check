@@ -1,0 +1,232 @@
+# Crypto hygiene that a post-quantum migration depends on: a hybrid TLS group is worthless
+# when certificate verification is off, and committed private keys cannot be migrated,
+# only revoked.
+
+[[rule]]
+id = "PQC-HYG-001"
+title = "Private key committed to the repository"
+category = "hygiene"
+level = "error"
+phase = 0
+baselineable = false
+files = ["**"]
+exclude = ["**/*.md", "**/*.rst", "**/*.adoc"]
+message = """
+A PEM private key is committed. It is compromised for every reader of the repository and
+its history, independent of any quantum threat."""
+remediation = """
+Revoke and replace the key, remove it from the repository and load keys from a secret
+store at runtime. Rewriting history does not undo the exposure. If this is a test
+fixture, generate it at test time, or suppress it inline with a reason."""
+references = ["https://owasp.org/www-community/vulnerabilities/Use_of_hard-coded_cryptographic_key"]
+[rule.match]
+type = "regex"
+multiline = true
+pattern = '''-----BEGIN (RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY( BLOCK)?-----\s*\n(?:[A-Za-z-]+:[^\n]*\n)*\s*\n?\s*[A-Za-z0-9+/=]{40,}'''
+
+[[rule.examples]]
+path = "certs/server.key"
+content = '''
+-----BEGIN PRIVATE KEY-----
+MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgEXAMPLEEXAMPLEEXAMPLE
+-----END PRIVATE KEY-----
+'''
+expect = 1
+
+[[rule.examples]]
+path = "src/keys.ts"
+content = '''
+if (!pem.startsWith('-----BEGIN PRIVATE KEY-----')) throw new Error('not a PKCS#8 key');
+'''
+expect = 0
+
+[[rule]]
+id = "PQC-HYG-002"
+title = "TLS certificate verification disabled"
+category = "hygiene"
+level = "error"
+phase = 0
+files = [
+  "**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs", "**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts",
+  "**/*.py", "**/*.go", "**/*.rs", "**/*.java", "**/*.kt", "**/*.cs", "**/*.php", "**/*.rb",
+  "**/*.sh", "**/*.bash", "**/*.zsh", "**/*.ps1", "**/*.psm1", "**/Dockerfile*",
+  "**/Containerfile*", "**/*.yaml", "**/*.yml", "**/*.env", "**/Makefile", "**/Jenkinsfile",
+  "**/.npmrc", "**/.yarnrc*", "**/.gitconfig", "**/pip.conf", "**/.curlrc",
+]
+exclude = [
+  "**/test/**", "**/tests/**", "**/__tests__/**", "**/spec/**", "**/testdata/**",
+  "**/src/test/**", "**/*.test.*", "**/*.spec.*", "**/test_*.py", "**/*_test.py",
+  "**/*_test.go", "**/*Tests/**", "**/Tests/**",
+]
+message = """
+TLS certificate or hostname verification is switched off. Any network attacker can then
+impersonate the server, so the strength of the key exchange, classical or post-quantum,
+no longer matters."""
+remediation = """
+Verify certificates. For private CAs, pass the CA bundle explicitly (for example
+`NODE_EXTRA_CA_CERTS`, `REQUESTS_CA_BUNDLE`, `ca` / `cafile` options or `curl --cacert`)
+instead of disabling verification."""
+references = ["https://cwe.mitre.org/data/definitions/295.html"]
+[rule.match]
+type = "regex"
+pattern = '''(\brejectUnauthorized["']?\s*:\s*false\b|\bNODE_TLS_REJECT_UNAUTHORIZED["']?\s*[:=]\s*["']?0\b|\bverify\s*=\s*False\b|\bssl\._create_unverified_context\b|\bCERT_NONE\b|\bcheck_hostname\s*=\s*False\b|\bInsecureSkipVerify\s*:\s*true\b|\bdanger_accept_invalid_(certs|hostnames)\s*\(\s*true\s*\)|\bdangerous\(\)\s*\.\s*set_certificate_verifier\b|\bSslVerifyMode::NONE\b|\bServerCertificateValidationCallback\s*=|\bServerCertificateCustomValidationCallback\s*=\s*[^;\n]*DangerousAcceptAnyServerCertificateValidator|\bSkipCertificateCheck\b|\bCURLOPT_SSL_VERIFY(PEER|HOST)\s*,\s*(false|0)\b|\bVERIFY_NONE\b|\bTrustAllCerts?\b|\bNoopHostnameVerifier\b|\bstrict-ssl\s*=\s*false\b|\bsslVerify\s*=\s*false\b|\bhttp\.sslVerify\s+false\b|\bGIT_SSL_NO_VERIFY\s*[=:]\s*["']?(1|true)\b|\b--trusted-host\b|\b(curl|curl\.exe)\s+(?:[^\n|;]*\s)?(-k|--insecure|-[a-zA-Z]*k[a-zA-Z]*)(\s|$)|\bwget\s+(?:[^\n|;]*\s)?--no-check-certificate\b|\binsecure_skip_verify\s*[:=]\s*true\b|\btls_verify\s*[:=]\s*false\b|\bsslmode\s*=\s*(disable|allow|prefer)\b)'''
+
+[[rule.examples]]
+path = "src/client.ts"
+content = '''
+const agent = new https.Agent({ rejectUnauthorized: false });
+'''
+expect = 1
+
+[[rule.examples]]
+path = "scripts/fetch.ps1"
+content = '''
+curl.exe -k -sS https://192.0.2.10/api/?type=keygen
+'''
+expect = 1
+
+[[rule.examples]]
+path = "app/client.py"
+content = '''
+resp = requests.get(url, verify=False, timeout=5)
+'''
+expect = 1
+
+[[rule.examples]]
+path = "scripts/fetch.sh"
+content = '''
+curl -fsSL --cacert ca.pem https://internal.example.com/health
+'''
+expect = 0
+
+[[rule]]
+id = "PQC-HYG-003"
+title = "JWT verified without an algorithm allowlist"
+category = "hygiene"
+level = "warning"
+phase = 0
+files = ["**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs", "**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts"]
+exclude = [
+  "**/test/**", "**/tests/**", "**/__tests__/**", "**/spec/**", "**/testdata/**",
+  "**/src/test/**", "**/*.test.*", "**/*.spec.*", "**/test_*.py", "**/*_test.py",
+  "**/*_test.go", "**/*Tests/**", "**/Tests/**",
+]
+message = """
+`jwt.verify` is called without an `algorithms` option. The accepted algorithm is then
+derived from the key, which makes algorithm confusion possible and turns a later switch
+to post-quantum signatures into an uncontrolled change."""
+remediation = """
+Pass an explicit `algorithms` allowlist, read from configuration."""
+references = ["https://github.com/auth0/node-jsonwebtoken#jwtverifytoken-secretorpublickey-options-callback"]
+[rule.match]
+type = "call-without"
+call = '''\bjwt\.verify\s*\('''
+absent = '''\balgorithms\b'''
+
+[[rule.examples]]
+path = "src/auth.ts"
+content = '''
+jwt.verify(token, getSigningKey, { audience: AUDIENCE }, (err, decoded) => done(err, decoded));
+'''
+expect = 1
+
+[[rule.examples]]
+path = "src/auth.ts"
+content = '''
+jwt.verify(token, publicKey, {
+  algorithms: config.jwtAlgorithms,
+  audience: AUDIENCE,
+});
+'''
+expect = 0
+
+[[rule]]
+id = "PQC-HYG-004"
+title = "SSH host key verification disabled"
+category = "hygiene"
+level = "error"
+phase = 0
+files = [
+  "**/*.sh", "**/*.bash", "**/*.zsh", "**/*.ps1", "**/*.psm1", "**/Dockerfile*",
+  "**/Containerfile*", "**/*.yaml", "**/*.yml", "**/Makefile", "**/Jenkinsfile",
+  "**/ssh_config", "**/.ssh/config", "**/*.cfg", "**/*.ini", "**/*.py", "**/*.go",
+  "**/*.js", "**/*.ts", "**/*.rs", "**/*.rb", "**/*.java", "**/*.cs",
+]
+exclude = [
+  "**/test/**", "**/tests/**", "**/__tests__/**", "**/spec/**", "**/testdata/**",
+  "**/src/test/**", "**/*.test.*", "**/*.spec.*", "**/test_*.py", "**/*_test.py",
+  "**/*_test.go", "**/*Tests/**", "**/Tests/**",
+]
+message = """
+SSH host key verification is switched off. A network attacker can then impersonate the
+server, so a hybrid post-quantum SSH key exchange no longer protects the session."""
+remediation = """
+Pin the host key (`known_hosts` from a trusted source, `ssh-keyscan` output reviewed once,
+or SSH certificates) instead of accepting any key."""
+references = ["https://cwe.mitre.org/data/definitions/322.html"]
+[rule.match]
+type = "regex"
+pattern = '''(\bStrictHostKeyChecking[\s=]+["']?(no|off|accept-new)\b|\bUserKnownHostsFile[\s=]+["']?/dev/null\b|\bAutoAddPolicy\s*\(|\bWarningPolicy\s*\(|\bInsecureIgnoreHostKey\s*\(|\bhost_key_checking\s*[:=]\s*(False|false|no)\b|\bhostVerifier\s*:\s*\(\)\s*=>\s*true\b|\bverify_host_key\s*[:=]\s*(false|:never|never)\b|\bset_host_key_check\s*\(\s*false|\bStrictHostKeyChecking\s*",\s*"no")'''
+
+[[rule.examples]]
+path = "scripts/deploy.sh"
+content = '''
+ssh -o StrictHostKeyChecking=no deploy@203.0.113.5 'systemctl restart app'
+'''
+expect = 1
+
+[[rule.examples]]
+path = "tools/ssh.go"
+content = '''
+cfg := &ssh.ClientConfig{User: "ops", HostKeyCallback: ssh.InsecureIgnoreHostKey()}
+'''
+expect = 1
+
+[[rule.examples]]
+path = "scripts/deploy.sh"
+content = '''
+ssh -o StrictHostKeyChecking=yes -o UserKnownHostsFile=deploy/known_hosts deploy@203.0.113.5
+'''
+expect = 0
+
+[[rule]]
+id = "PQC-HYG-005"
+title = "RSA or DH key below 2048 bits"
+category = "hygiene"
+level = "error"
+phase = 0
+files = [
+  "**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs", "**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts",
+  "**/*.py", "**/*.go", "**/*.rs", "**/*.java", "**/*.kt", "**/*.cs", "**/*.php", "**/*.rb",
+  "**/*.c", "**/*.cc", "**/*.cpp", "**/*.sh", "**/*.bash", "**/*.ps1", "**/*.tf",
+  "**/*.yaml", "**/*.yml", "**/Dockerfile*", "**/Makefile",
+]
+exclude = [
+  "**/test/**", "**/tests/**", "**/__tests__/**", "**/spec/**", "**/testdata/**",
+  "**/src/test/**", "**/*.test.*", "**/*.spec.*", "**/test_*.py", "**/*_test.py",
+  "**/*_test.go", "**/*Tests/**", "**/Tests/**",
+]
+message = """
+An RSA or Diffie-Hellman key of 1024 bits or less is configured. Such keys are already
+breakable with classical computing resources."""
+remediation = """
+Use at least 3072-bit RSA or a 256-bit elliptic curve now, and plan the move to ML-KEM /
+ML-DSA."""
+references = ["https://csrc.nist.gov/pubs/sp/800/131/a/r2/final"]
+[rule.match]
+type = "regex"
+pattern = '''(\b(modulusLength|key_size|keySize|bits|rsa_bits|KeySize|keysize|primeLength)["']?\s*[:=]\s*(512|768|1024)\b|\brsa\.GenerateKey\s*\([^)]*,\s*(512|768|1024)\s*\)|\bgenrsa\b[^\n]*\s(512|768|1024)\b|\brsa:(512|768|1024)\b|\bdhparam\b[^\n]*\s(512|768|1024)\b|\b(ssh-keygen|keytool)\b[^\n]*\s-(b|keysize)\s+(512|768|1024)\b|\bRSA\.generate\s*\(\s*(512|768|1024)\b|\binitialize\s*\(\s*(512|768|1024)\s*\))'''
+
+[[rule.examples]]
+path = "src/keys.js"
+content = '''
+generateKeyPairSync('rsa', { modulusLength: 1024 });
+'''
+expect = 1
+
+[[rule.examples]]
+path = "src/keys.js"
+content = '''
+generateKeyPairSync('rsa', { modulusLength: 3072 });
+'''
+expect = 0

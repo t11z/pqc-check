@@ -1,0 +1,33 @@
+# pqc-check for GitLab CI.
+#
+# include:
+#   - remote: https://raw.githubusercontent.com/t11z/pqc-check/v0.1.0/integrations/gitlab/pqc-check.gitlab-ci.yml
+#
+# Findings appear in the merge request Code Quality widget and as a JUnit test report.
+# Override PQC_CHECK_ARGS (for example "--fail-level error") or the stage as needed.
+
+variables:
+  PQC_CHECK_IMAGE: ghcr.io/t11z/pqc-check:0.1.0
+  PQC_CHECK_ARGS: ""
+
+pqc-check:
+  stage: test
+  image: $PQC_CHECK_IMAGE
+  variables:
+    GIT_DEPTH: "1"
+  script:
+    - >
+      pqc-check scan "$CI_PROJECT_DIR" $PQC_CHECK_ARGS
+      --output codeclimate=gl-pqc-check-codequality.json
+      --output junit=pqc-check-junit.xml
+      --output sarif=pqc-check.sarif
+  artifacts:
+    when: always
+    reports:
+      codequality: gl-pqc-check-codequality.json
+      junit: pqc-check-junit.xml
+    paths:
+      - pqc-check.sarif
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH

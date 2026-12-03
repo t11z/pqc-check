@@ -1,0 +1,57 @@
+name: pqc-check
+description: Deterministic post-quantum cryptography readiness gate.
+author: pqc-check contributors
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  path:
+    description: Repository root to scan.
+    default: "."
+  config:
+    description: Config file (default <path>/.pqc-check.toml).
+    default: ""
+  baseline:
+    description: Baseline file (default from config).
+    default: ""
+  fail-level:
+    description: Minimum level of new findings that fails (note, warning, error). Empty uses the config.
+    default: ""
+  sarif:
+    description: Path of the SARIF report, for github/codeql-action/upload-sarif. Empty disables it.
+    default: pqc-check.sarif
+  summary:
+    description: Append a Markdown summary to the job summary.
+    default: "true"
+
+outputs:
+  sarif:
+    description: Path of the SARIF report (empty if disabled).
+    value: ${{ steps.scan.outputs.sarif }}
+
+runs:
+  using: composite
+  steps:
+    - id: scan
+      shell: bash
+      env:
+        PQC_PATH: ${{ inputs.path }}
+        PQC_CONFIG: ${{ inputs.config }}
+        PQC_BASELINE: ${{ inputs.baseline }}
+        PQC_FAIL_LEVEL: ${{ inputs.fail-level }}
+        PQC_SARIF: ${{ inputs.sarif }}
+        PQC_SUMMARY: ${{ inputs.summary }}
+      run: |
+        set -euo pipefail
+        PY=python3
+        command -v "$PY" >/dev/null 2>&1 || PY=python
+        "$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else "pqc-check needs Python 3.11+; add actions/setup-python before this step")'
+        args=(scan "$PQC_PATH")
+        [ -n "$PQC_CONFIG" ] && args+=(--config "$PQC_CONFIG")
+        [ -n "$PQC_BASELINE" ] && args+=(--baseline "$PQC_BASELINE")
+        [ -n "$PQC_FAIL_LEVEL" ] && args+=(--fail-level "$PQC_FAIL_LEVEL")
+        [ -n "$PQC_SARIF" ] && args+=(--output "sarif=$PQC_SARIF")
+        [ "$PQC_SUMMARY" = "true" ] && args+=(--github-summary)
+        echo "sarif=$PQC_SARIF" >> "$GITHUB_OUTPUT"
+        PYTHONPATH="$GITHUB_ACTION_PATH/src" "$PY" -m pqc_check "${args[@]}"

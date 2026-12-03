@@ -1,0 +1,55 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pqc-check"
+description = "Deterministic post-quantum cryptography readiness gate for any CI/CD pipeline."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Thomas Sprock" }]
+requires-python = ">=3.11"
+dependencies = []
+dynamic = ["version"]
+keywords = ["post-quantum", "pqc", "cryptography", "ci", "sarif", "security", "ml-kem", "ml-dsa"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Security :: Cryptography",
+    "Topic :: Software Development :: Quality Assurance",
+]
+
+[project.urls]
+Homepage = "https://github.com/t11z/pqc-check"
+Issues = "https://github.com/t11z/pqc-check/issues"
+Changelog = "https://github.com/t11z/pqc-check/blob/main/CHANGELOG.md"
+
+[project.scripts]
+pqc-check = "pqc_check.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "pqc_check.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+pqc_check = ["rules/*.toml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
