@@ -7,14 +7,6 @@ listed under **Changed** because they invalidate baseline entries.
 
 ## [Unreleased]
 
-## [0.1.1]
-
-### Fixed
-
-- The baseline, the config file and configured rule packs are no longer scanned. The
-  baseline quotes matched lines, so a committed baseline reported its own entries as
-  new findings.
-
 ## [0.1.0]
 
 ### Fixed

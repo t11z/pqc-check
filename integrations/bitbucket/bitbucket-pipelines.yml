@@ -5,7 +5,7 @@ definitions:
   steps:
     - step: &pqc-check
         name: pqc-check
-        image: ghcr.io/t11z/pqc-check:0.1.1
+        image: ghcr.io/t11z/pqc-check:0.1.0
         script:
           - mkdir -p test-results
           - pqc-check scan "$BITBUCKET_CLONE_DIR" --output junit=test-results/pqc-check.xml --output sarif=pqc-check.sarif
