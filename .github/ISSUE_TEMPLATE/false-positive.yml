@@ -27,4 +27,4 @@ body:
     id: version
     attributes:
       label: pqc-check version
-      placeholder: "0.1.0"
+      placeholder: "0.1.1"

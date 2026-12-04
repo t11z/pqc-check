@@ -2,13 +2,13 @@
 # pqc-check for any CI system or a local shell: CircleCI, Drone, Woodpecker, TeamCity,
 # Buildkite, Tekton, Gitea/Forgejo Actions, Travis, plain cron.
 #
-#   curl -fsSL https://raw.githubusercontent.com/t11z/pqc-check/v0.1.0/integrations/generic/pqc-check.sh | sh -s -- scan .
+#   curl -fsSL https://raw.githubusercontent.com/t11z/pqc-check/v0.1.1/integrations/generic/pqc-check.sh | sh -s -- scan .
 #
 # Uses Docker if available, otherwise Python 3.11+ with a pinned release tarball.
 # Exit codes: 0 pass, 1 gate failed, 2 usage or configuration error.
 set -eu
 
-VERSION="${PQC_CHECK_VERSION:-0.1.0}"
+VERSION="${PQC_CHECK_VERSION:-0.1.1}"
 [ "$#" -gt 0 ] || set -- scan .
 
 if [ -z "${PQC_CHECK_NO_DOCKER:-}" ] && command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then

@@ -5,7 +5,7 @@
 #     - repository: pqc-check
 #       type: github
 #       name: t11z/pqc-check
-#       ref: refs/tags/v0.1.0
+#       ref: refs/tags/v0.1.1
 #       endpoint: <your GitHub service connection>
 #
 # steps:
@@ -24,7 +24,7 @@ parameters:
     default: ""
   - name: version
     type: string
-    default: "0.1.0"
+    default: "0.1.1"
 
 steps:
   - task: UsePythonVersion@0
