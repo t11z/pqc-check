@@ -7,6 +7,24 @@ listed under **Changed** because they invalidate baseline entries.
 
 ## [Unreleased]
 
+## [0.2.0]
+
+### Added
+
+- `PQC-HYG-006`: curl `-k` / `--insecure` passed as a quoted list element in a file that runs
+  curl (PowerShell splatting, shell arrays, subprocess argument lists). `PQC-HYG-002` only
+  sees the flag when it follows `curl` on the same line.
+- Regex matcher option `unless_block`: drops a hit when its enclosing `()`, `[]` or `{}`
+  group (outside brackets: its paragraph) matches the pattern.
+
+### Changed
+
+- `PQC-KEX-010` judges each SSH key-exchange list on its own: a hybrid post-quantum name
+  must be in the same list as the classical names. Before, any hybrid name anywhere in the
+  file silenced the rule, so a separate, unused or library-unsupported hybrid constant hid
+  a classical-only list. Files that list a hybrid name only outside the classical list now
+  report a new finding; fingerprints of existing findings are unchanged.
+
 ## [0.1.0]
 
 ### Added

@@ -35,7 +35,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - uses: t11z/pqc-check@v0.1.0
+      - uses: t11z/pqc-check@v0.2.0
         with:
           fail-level: warning
       - uses: github/codeql-action/upload-sarif@v3
@@ -54,7 +54,7 @@ rely on the exit code and job summary.
 
 ```yaml
 include:
-  - remote: https://raw.githubusercontent.com/t11z/pqc-check/v0.1.0/integrations/gitlab/pqc-check.gitlab-ci.yml
+  - remote: https://raw.githubusercontent.com/t11z/pqc-check/v0.2.0/integrations/gitlab/pqc-check.gitlab-ci.yml
 ```
 
 The job writes a Code Quality report (merge request widget), a JUnit report and a SARIF
@@ -94,7 +94,7 @@ sh integrations/generic/pqc-check.sh scan . --output junit=pqc-check.xml
 ```yaml
 repos:
   - repo: https://github.com/t11z/pqc-check
-    rev: v0.1.0
+    rev: v0.2.0
     hooks:
       - id: pqc-check
 ```
