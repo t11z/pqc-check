@@ -68,14 +68,25 @@ def applicable(rule: Rule, path: str) -> bool:
 
 
 def scan(
-    root: Path, config: Config, rules: list[Rule], meta_rule: Rule, use_git: bool = True
+    root: Path,
+    config: Config,
+    rules: list[Rule],
+    meta_rule: Rule,
+    use_git: bool = True,
+    skip: frozenset[str] = frozenset(),
 ) -> ScanResult:
+    """Scan the repository. `skip` holds repo-relative paths of pqc-check's own inputs
+    (baseline, config, rule packs): they quote the very patterns the rules look for."""
     active = [r for r in rules if r.id not in config.disabled_rules]
     paths, source = list_files(root, use_git=use_git)
     excludes = (
         (*DEFAULT_EXCLUDES, *config.exclude) if config.use_default_excludes else config.exclude
     )
-    selected = [p for p in paths if matches_any(p, config.include) and not matches_any(p, excludes)]
+    selected = [
+        p
+        for p in paths
+        if p not in skip and matches_any(p, config.include) and not matches_any(p, excludes)
+    ]
 
     findings: list[Finding] = []
     scanned = 0

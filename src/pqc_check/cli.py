@@ -80,11 +80,28 @@ def _write(path: Path, content: str) -> None:
         handle.write(content)
 
 
+def _own_inputs(root: Path, config: Config, args: argparse.Namespace) -> frozenset[str]:
+    """Repo-relative paths of the baseline, config and rule packs, which are never scanned."""
+    candidates = [_baseline_path(root, config, args.baseline)]
+    candidates.append(Path(args.config) if args.config else root / ".pqc-check.toml")
+    candidates += [root / p for p in config.rule_packs] + [Path(p) for p in args.rules]
+    own = set()
+    for candidate in candidates:
+        try:
+            own.add(candidate.resolve().relative_to(root).as_posix())
+        except ValueError:
+            continue  # outside the repository
+    return frozenset(own)
+
+
 def cmd_scan(args: argparse.Namespace) -> int:
     root, config, rules = _setup(args)
     outputs = _parse_outputs(args.output)
     use_git = not args.no_git
-    result: ScanResult = scan(root, config, rules, meta_suppression_rule(), use_git=use_git)
+    skip = _own_inputs(root, config, args)
+    result: ScanResult = scan(
+        root, config, rules, meta_suppression_rule(), use_git=use_git, skip=skip
+    )
     baseline = load_baseline(_baseline_path(root, config, args.baseline))
     as_of, as_of_source = _resolve_as_of(root, args.as_of, use_git)
     fail_level = args.fail_level or config.fail_level
@@ -102,7 +119,8 @@ def cmd_scan(args: argparse.Namespace) -> int:
 
 def cmd_baseline(args: argparse.Namespace) -> int:
     root, config, rules = _setup(args)
-    result = scan(root, config, rules, meta_suppression_rule(), use_git=not args.no_git)
+    skip = _own_inputs(root, config, args)
+    result = scan(root, config, rules, meta_suppression_rule(), use_git=not args.no_git, skip=skip)
     path = _baseline_path(root, config, args.baseline)
     previous = load_baseline(path)
     updated, summary = update_baseline(
