@@ -244,3 +244,37 @@ def test_github_summary_is_appended(repo, capsys, monkeypatch, tmp_path):
     repo.run("scan", str(repo.root), "--github-summary", capsys=capsys)
     text = summary.read_text()
     assert text.startswith("existing\n") and "PQC-KEX-001" in text
+
+
+def test_own_inputs_are_not_scanned(repo, capsys):
+    """The baseline quotes matched lines and rule packs carry examples; neither is a finding."""
+    age = "age1qpzry9x8gf2tvdw0s3jn54khce6mua7lqpzry9x8gf2tvdw0s3jn54khce"
+    repo.write(".sops.yaml", f"creation_rules:\n  - age: {age}\n")
+    repo.write(
+        "rules/org.toml",
+        f"""
+[[rule]]
+id = "ORG-X-001"
+title = "t"
+category = "secrets"
+level = "error"
+phase = 1
+files = ["**/*.never"]
+message = "m"
+remediation = "r"
+[rule.match]
+type = "regex"
+pattern = "never"
+[[rule.examples]]
+path = "a.yaml"
+content = "age: {age}"
+expect = 0
+""",
+    )
+    repo.write(".pqc-check.toml", '[rules]\npacks = ["rules/org.toml"]\n')
+    repo.commit()
+    repo.run("baseline", str(repo.root), capsys=capsys)
+    repo.commit()
+    code, doc = repo.scan_json(capsys)
+    assert code == 0, doc
+    assert [f["path"] for f in doc["findings"]] == [".sops.yaml"]

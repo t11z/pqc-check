@@ -9,6 +9,11 @@ listed under **Changed** because they invalidate baseline entries.
 
 ## [0.1.0]
 
+### Fixed
+
+- The baseline, the config file and configured rule packs are never scanned; the
+  baseline quotes matched lines and would otherwise report its own entries.
+
 ### Added
 
 - Deterministic scan engine: tracked files via `git ls-files`, as-of date from the HEAD
