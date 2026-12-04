@@ -9,17 +9,13 @@ listed under **Changed** because they invalidate baseline entries.
 
 ## [0.1.0]
 
-### Fixed
-
-- The baseline, the config file and configured rule packs are never scanned; the
-  baseline quotes matched lines and would otherwise report its own entries.
-
 ### Added
 
 - Deterministic scan engine: tracked files via `git ls-files`, as-of date from the HEAD
   commit, stable fingerprints, sorted output.
 - Gate with committed baseline, per-phase deadlines, stale-entry detection and inline
-  suppressions with mandatory reasons.
+  suppressions with mandatory reasons. The baseline, the config file and configured rule
+  packs are never scanned, since they quote the patterns the rules look for.
 - Built-in rule packs: key exchange (`kex`), data encrypted to public keys (`secrets`),
   classical primitives in 11 languages and dependency manifests (`primitive`), KMS and
   certificate key specs (`iac`), crypto agility (`agility`), hygiene (`hygiene`).
