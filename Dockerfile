@@ -1,6 +1,6 @@
 # Runs on any CI system that can start a container. No ENTRYPOINT, so GitLab CI and
 # Bitbucket Pipelines can run shell scripts in it; call `pqc-check scan` explicitly.
-FROM python:3.13-slim
+FROM python:3.15-slim
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends git \
