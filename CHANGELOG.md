@@ -7,6 +7,19 @@ listed under **Changed** because they invalidate baseline entries.
 
 ## [Unreleased]
 
+## [1.0.0]
+
+First stable release, published on GitHub Marketplace. No functional change since 0.2.0:
+same rules, same findings, same fingerprints, so existing baselines stay valid.
+
+### Changed
+
+- The stable interfaces listed in `ARCHITECTURE.md` now follow semantic versioning: CLI
+  flags, exit codes, the configuration schema, the baseline format, fingerprint version
+  `v1`, rule ids, and the inputs and outputs of the GitHub Action. A breaking change to
+  any of them needs a new major version.
+- Integration templates and documentation reference `v1.0.0`.
+
 ## [0.2.0]
 
 ### Added

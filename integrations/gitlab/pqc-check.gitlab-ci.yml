@@ -1,13 +1,13 @@
 # pqc-check for GitLab CI.
 #
 # include:
-#   - remote: https://raw.githubusercontent.com/t11z/pqc-check/v0.2.0/integrations/gitlab/pqc-check.gitlab-ci.yml
+#   - remote: https://raw.githubusercontent.com/t11z/pqc-check/v1.0.0/integrations/gitlab/pqc-check.gitlab-ci.yml
 #
 # Findings appear in the merge request Code Quality widget and as a JUnit test report.
 # Override PQC_CHECK_ARGS (for example "--fail-level error") or the stage as needed.
 
 variables:
-  PQC_CHECK_IMAGE: ghcr.io/t11z/pqc-check:0.2.0
+  PQC_CHECK_IMAGE: ghcr.io/t11z/pqc-check:1.0.0
   PQC_CHECK_ARGS: ""
 
 pqc-check:

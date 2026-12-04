@@ -1,5 +1,7 @@
 # pqc-check
 
+[![GitHub Marketplace](https://img.shields.io/badge/Marketplace-pqc--check-blue?logo=github)](https://github.com/marketplace/actions/pqc-check)
+
 A deterministic post-quantum cryptography (PQC) readiness gate for CI/CD pipelines.
 
 pqc-check finds classical public-key cryptography (RSA, ECDSA, EdDSA, ECDH, DH) in a
@@ -35,13 +37,13 @@ OpenSSH 10+. See [docs/rules.md](docs/rules.md) for every rule and its remediati
 ## Quickstart
 
 ```bash
-pipx run --spec git+https://github.com/t11z/pqc-check@v0.2.0 pqc-check scan .
+pipx run --spec git+https://github.com/t11z/pqc-check@v1.0.0 pqc-check scan .
 ```
 
 or without installing anything:
 
 ```bash
-git clone --depth 1 --branch v0.2.0 https://github.com/t11z/pqc-check /tmp/pqc-check
+git clone --depth 1 --branch v1.0.0 https://github.com/t11z/pqc-check /tmp/pqc-check
 ```
 
 ```bash
@@ -62,14 +64,14 @@ From then on only new findings, overdue ones and stale baseline entries fail the
 
 ## CI integration
 
-**GitHub Actions**
+**GitHub Actions** ([Marketplace listing](https://github.com/marketplace/actions/pqc-check))
 
 ```yaml
 - uses: actions/checkout@v4
 - uses: actions/setup-python@v5
   with:
     python-version: "3.13"
-- uses: t11z/pqc-check@v0.2.0
+- uses: t11z/pqc-check@v1.0.0
 - uses: github/codeql-action/upload-sarif@v3
   if: always()
   with:
@@ -81,7 +83,7 @@ From then on only new findings, overdue ones and stale baseline entries fail the
 
 ```yaml
 include:
-  - remote: https://raw.githubusercontent.com/t11z/pqc-check/v0.2.0/integrations/gitlab/pqc-check.gitlab-ci.yml
+  - remote: https://raw.githubusercontent.com/t11z/pqc-check/v1.0.0/integrations/gitlab/pqc-check.gitlab-ci.yml
 ```
 
 **Bitbucket, Azure Pipelines, Jenkins, others:** copy the template from
