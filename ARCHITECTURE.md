@@ -55,7 +55,9 @@ what it matches and what the fixed form looks like.
 
 ## Stable interfaces
 
-- CLI flags, exit codes and the configuration schema follow semantic versioning.
+- CLI flags, exit codes, the configuration schema, the baseline file format (`version`
+  field) and the GitHub Action's inputs and outputs follow semantic versioning. A
+  breaking change to any of them needs a new major version.
 - The fingerprint algorithm is versioned (`v1`); a change requires a new version and a
   migration note, because baselines depend on it.
 - Rule ids are never reused. A removed rule's id stays retired.
