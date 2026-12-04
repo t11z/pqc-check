@@ -61,11 +61,58 @@ def _line_text(lines: list[str], line: int) -> str:
     return lines[line - 1].strip() if 0 < line <= len(lines) else ""
 
 
+_OPEN = {"(": ")", "[": "]", "{": "}"}
+_CLOSE = {v: k for k, v in _OPEN.items()}
+_BLOCK_SCAN = 20000
+
+
+def enclosing_block(text: str, start: int, end: int) -> str:
+    """The text of the innermost bracket group (`()`, `[]`, `{}`) around `start:end`.
+
+    Without an enclosing bracket within reach, the block is the paragraph around the
+    match: the run of non-blank lines that contains it. Brackets inside string literals
+    are not special-cased; the scan is bounded so it stays linear on adversarial input.
+    """
+    depth: dict[str, int] = {c: 0 for c in _OPEN}
+    open_at = -1
+    i = start - 1
+    floor = max(0, start - _BLOCK_SCAN)
+    while i >= floor:
+        c = text[i]
+        if c in _CLOSE:
+            depth[_CLOSE[c]] += 1
+        elif c in _OPEN:
+            if depth[c] == 0:
+                open_at = i
+                break
+            depth[c] -= 1
+        i -= 1
+    if open_at >= 0:
+        opener, closer = text[open_at], _OPEN[text[open_at]]
+        level = 0
+        ceiling = min(len(text), end + _BLOCK_SCAN)
+        j = end
+        while j < ceiling:
+            c = text[j]
+            if c == opener:
+                level += 1
+            elif c == closer:
+                if level == 0:
+                    return text[open_at : j + 1]
+                level -= 1
+            j += 1
+        return text[open_at:ceiling]
+    para_start = text.rfind("\n\n", 0, start)
+    para_end = text.find("\n\n", end)
+    return text[para_start + 1 if para_start >= 0 else 0 : para_end if para_end >= 0 else len(text)]
+
+
 @dataclass(frozen=True)
 class RegexMatcher:
     """Reports lines (or, with `multiline`, match starts) where `pattern` matches.
 
-    `if_file` / `unless_file` gate the whole file; `unless_line` drops single hits.
+    `if_file` / `unless_file` gate the whole file; `unless_line` drops single hits;
+    `unless_block` drops a hit whose enclosing bracket group (or paragraph) matches it.
     """
 
     pattern: re.Pattern[str]
@@ -73,6 +120,12 @@ class RegexMatcher:
     if_file: re.Pattern[str] | None
     unless_file: re.Pattern[str] | None
     unless_line: re.Pattern[str] | None
+    unless_block: re.Pattern[str] | None = None
+
+    def _block_allows(self, text: str, m: re.Match[str]) -> bool:
+        if self.unless_block is None:
+            return True
+        return not self.unless_block.search(enclosing_block(text, m.start(), m.end()))
 
     def find(self, path: str, text: str) -> list[Hit]:
         if self.if_file and not self.if_file.search(text):
@@ -87,13 +140,23 @@ class RegexMatcher:
                 snippet = _line_text(lines, line)
                 if self.unless_line and self.unless_line.search(snippet):
                     continue
+                if not self._block_allows(text, m):
+                    continue
                 hits.append(Hit(line, snippet))
         else:
+            offset = 0
             for number, content in enumerate(lines, start=1):
-                if self.pattern.search(content):
-                    if self.unless_line and self.unless_line.search(content):
+                line_start = offset
+                offset += len(content) + 1
+                if not self.pattern.search(content):
+                    continue
+                if self.unless_line and self.unless_line.search(content):
+                    continue
+                if self.unless_block is not None:
+                    ms = list(self.pattern.finditer(text, line_start, line_start + len(content)))
+                    if not any(self._block_allows(text, m) for m in ms):
                         continue
-                    hits.append(Hit(number, content.strip()))
+                hits.append(Hit(number, content.strip()))
         return hits
 
 
@@ -220,7 +283,16 @@ def build_matcher(spec: dict[str, Any]) -> Matcher:
     kind = spec.get("type")
     flags = _flags(spec)
     if kind == "regex":
-        allowed = {"type", "pattern", "flags", "multiline", "if_file", "unless_file", "unless_line"}
+        allowed = {
+            "type",
+            "pattern",
+            "flags",
+            "multiline",
+            "if_file",
+            "unless_file",
+            "unless_line",
+            "unless_block",
+        }
         _reject_unknown(spec, allowed)
         return RegexMatcher(
             pattern=_compile(spec, "pattern", flags, required=True),  # type: ignore[arg-type]
@@ -228,6 +300,7 @@ def build_matcher(spec: dict[str, Any]) -> Matcher:
             if_file=_compile(spec, "if_file", flags),
             unless_file=_compile(spec, "unless_file", flags),
             unless_line=_compile(spec, "unless_line", flags),
+            unless_block=_compile(spec, "unless_block", flags),
         )
     if kind == "cargo-feature":
         _reject_unknown(spec, {"type", "features", "crates", "include_dev", "flags"})

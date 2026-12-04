@@ -107,10 +107,14 @@ exclude = [
 once_per_file = true
 message = """
 An explicit SSH key-exchange list names classical algorithms (curve25519, ECDH, finite-field
-DH) and no hybrid post-quantum method."""
+DH) and no hybrid post-quantum method. The list is the bracket group (or, outside brackets,
+the paragraph) that holds the classical names: a hybrid name elsewhere in the file, for
+example in a separate constant the code may or may not use, does not count."""
 remediation = """
-Put mlkem768x25519-sha256 (OpenSSH 9.9+) and sntrup761x25519-sha512 first and keep the
-classical entries as fallback. If the SSH library cannot do hybrid KEX, plan a library change."""
+Put mlkem768x25519-sha256 (OpenSSH 9.9+) and sntrup761x25519-sha512 first in the same list
+and keep the classical entries as fallback. If the SSH library cannot do hybrid KEX, plan a
+library change. A separate classical fallback list that is only ever used behind a hybrid
+one can be documented with an inline ignore and that reason."""
 references = [
   "https://www.rfc-editor.org/rfc/rfc9941.html",
   "https://www.openssh.com/pq.html",
@@ -118,7 +122,7 @@ references = [
 [rule.match]
 type = "regex"
 pattern = '''["'](curve25519-sha256(@libssh\.org)?|ecdh-sha2-nistp(256|384|521)|diffie-hellman-group(1|14|15|16|17|18)(-sha(1|256|512))?|diffie-hellman-group-exchange-sha(1|256))["']'''
-unless_file = '''mlkem768x25519-sha256|mlkem768nistp256-sha256|mlkem1024nistp384-sha384|sntrup761x25519-sha512'''
+unless_block = '''mlkem768x25519-sha256|mlkem768nistp256-sha256|mlkem1024nistp384-sha384|sntrup761x25519-sha512'''
 
 [[rule.examples]]
 path = "src/ssh/algorithms.ts"
@@ -141,6 +145,43 @@ export const KEX = [
 ];
 '''
 expect = 0
+
+[[rule.examples]]
+path = "src/ssh/algorithms.ts"
+content = '''
+export const HYBRID_KEX = ['mlkem768x25519-sha256', 'sntrup761x25519-sha512'];
+
+export const CLASSICAL_KEX = [
+  'curve25519-sha256',
+  'ecdh-sha2-nistp256',
+];
+
+export const KEX = supported(HYBRID_KEX).concat(CLASSICAL_KEX);
+'''
+expect = 1
+
+[[rule.examples]]
+path = "config/ssh.yaml"
+content = '''
+kex:
+  - "mlkem768x25519-sha256"
+  - "curve25519-sha256"
+
+ciphers:
+  - "aes256-gcm@openssh.com"
+'''
+expect = 0
+
+[[rule.examples]]
+path = "config/ssh.yaml"
+content = '''
+kex:
+  - "curve25519-sha256"
+  - "ecdh-sha2-nistp256"
+
+# hybrid KEX is planned: mlkem768x25519-sha256
+'''
+expect = 1
 
 [[rule]]
 id = "PQC-KEX-011"

@@ -230,3 +230,65 @@ content = '''
 generateKeyPairSync('rsa', { modulusLength: 3072 });
 '''
 expect = 0
+
+[[rule]]
+id = "PQC-HYG-006"
+title = "curl TLS verification disabled through an argument list"
+category = "hygiene"
+level = "error"
+phase = 0
+files = [
+  "**/*.ps1", "**/*.psm1", "**/*.sh", "**/*.bash", "**/*.zsh", "**/*.py", "**/*.js",
+  "**/*.mjs", "**/*.cjs", "**/*.ts", "**/*.mts", "**/*.cts", "**/*.go", "**/*.rb", "**/*.php",
+  "**/Makefile", "**/Jenkinsfile",
+]
+exclude = [
+  "**/test/**", "**/tests/**", "**/__tests__/**", "**/spec/**", "**/testdata/**",
+  "**/src/test/**", "**/*.test.*", "**/*.spec.*", "**/test_*.py", "**/*_test.py",
+  "**/*_test.go", "**/*Tests/**", "**/Tests/**",
+]
+message = """
+A file that runs curl builds its arguments as a list and one of them is `-k` or
+`--insecure`, which switches off certificate verification. PQC-HYG-002 only sees the flag
+when it follows `curl` on the same line; splatted arrays (`& curl.exe @args`), shell
+arrays and subprocess argument lists hide it."""
+remediation = """
+Verify certificates and pass a private CA with `--cacert`. If skipping verification is a
+deliberate, explicit opt-in (for example a throwaway lab switch that warns), document it
+with an inline ignore and that reason."""
+references = ["https://cwe.mitre.org/data/definitions/295.html", "https://curl.se/docs/sslcerts.html"]
+[rule.match]
+type = "regex"
+pattern = '''(["'])(-k|--insecure)\1'''
+if_file = '''\bcurl(\.exe)?\b'''
+
+[[rule.examples]]
+path = "tools/api.ps1"
+content = '''
+$curlArgs = @('-k', '-s', "https://$PanHost/api/")
+$resp = & curl.exe @curlArgs
+'''
+expect = 1
+
+[[rule.examples]]
+path = "scripts/fetch.py"
+content = '''
+subprocess.run(["curl", "--insecure", "-sS", url], check=True)
+'''
+expect = 1
+
+[[rule.examples]]
+path = "tools/api.ps1"
+content = '''
+$curlArgs = @('--cacert', $CaBundle, '-s', "https://$PanHost/api/")
+$resp = & curl.exe @curlArgs
+'''
+expect = 0
+
+[[rule.examples]]
+path = "scripts/keys.sh"
+content = '''
+args=("-k" "$KEY_ID")
+gpg --list-keys "${args[@]}"
+'''
+expect = 0

@@ -48,6 +48,7 @@ flags = ["i"]                  # optional: case-insensitive
 # if_file = '''...'''          # only files that contain this
 # unless_file = '''...'''      # skip files that contain this
 # unless_line = '''...'''      # skip matching lines that also contain this
+# unless_block = '''...'''     # skip hits whose enclosing (), [] or {} group contains this
 
 [[rule.examples]]
 path = "nginx/site.conf"
@@ -81,7 +82,8 @@ Matchers:
    2001:db8::/32) and `example.com`.
 3. **A remediation that works today**, or that says honestly what is not available yet.
 4. **Precision over recall.** A rule that fires on every file will be disabled. Gate on
-   file type, context (`if_file`, `unless_line`) or the fixed form (`unless_file`).
+   file type, context (`if_file`, `unless_line`, `unless_block`) or the fixed form (`unless_file`,
+   or `unless_block` when the fix must sit in the same list rather than anywhere in the file).
 5. **Facts with sources.** Claims about library defaults or standards go into
    `references`.
 

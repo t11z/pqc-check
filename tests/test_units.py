@@ -7,7 +7,7 @@ import pytest
 from pqc_check.config import ConfigError, parse_config
 from pqc_check.engine import fingerprint
 from pqc_check.files import glob_to_regex, matches_any
-from pqc_check.matchers import RuleError, build_matcher
+from pqc_check.matchers import RuleError, build_matcher, enclosing_block
 
 
 @pytest.mark.parametrize(
@@ -76,6 +76,28 @@ def test_call_without_skips_strings_and_spans_lines():
     )
     assert m.find("a.ts", 'jwt.verify(t, k, { aud: ")(" })\n')
     assert not m.find("a.ts", "jwt.verify(\n  t,\n  k,\n  { algorithms: ['ES256'] },\n)\n")
+
+
+def test_enclosing_block_brackets_and_paragraphs():
+    text = "a = ['x', ('y'), 'z']\nb = ['w']\n"
+    start = text.index("'z'")
+    assert enclosing_block(text, start, start + 3) == "['x', ('y'), 'z']"
+    start = text.index("'y'")
+    assert enclosing_block(text, start, start + 3) == "('y')"
+    text = "kex:\n  - x\n  - y\n\nother:\n  - z\n"
+    start = text.index("y")
+    assert enclosing_block(text, start, start + 1) == "kex:\n  - x\n  - y"
+    text = "a = [ 'x'"
+    assert enclosing_block(text, 6, 9) == "[ 'x'"
+
+
+def test_unless_block_scopes_to_the_list():
+    m = build_matcher({"type": "regex", "pattern": r"'classic'", "unless_block": r"'hybrid'"})
+    assert m.find("a.ts", "K = ['hybrid', 'classic']\n") == []
+    hits = m.find("a.ts", "H = ['hybrid']\nK = ['classic']\n")
+    assert [h.line for h in hits] == [2]
+    two = "K = ['hybrid', 'classic']; L = ['classic']\n"
+    assert [h.line for h in m.find("a.ts", two)] == [1]
 
 
 def test_matcher_rejects_unknown_keys():
