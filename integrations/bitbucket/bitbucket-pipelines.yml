@@ -1,0 +1,21 @@
+# pqc-check for Bitbucket Pipelines. Copy the step into your bitbucket-pipelines.yml.
+# Bitbucket picks up JUnit files under test-results/ automatically.
+
+definitions:
+  steps:
+    - step: &pqc-check
+        name: pqc-check
+        image: ghcr.io/t11z/pqc-check:0.1.0
+        script:
+          - mkdir -p test-results
+          - pqc-check scan "$BITBUCKET_CLONE_DIR" --output junit=test-results/pqc-check.xml --output sarif=pqc-check.sarif
+        artifacts:
+          - pqc-check.sarif
+
+pipelines:
+  pull-requests:
+    "**":
+      - step: *pqc-check
+  branches:
+    main:
+      - step: *pqc-check

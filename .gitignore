@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+pqc-check.sarif
+pqc-check*.xml
+gl-pqc-check-codequality.json

@@ -1,0 +1,192 @@
+# Classical key material declared in infrastructure as code: Terraform/OpenTofu, Bicep,
+# CloudFormation, Kubernetes manifests. Keys created here usually live for years.
+
+[[rule]]
+id = "PQC-IAC-001"
+title = "Terraform generates a classical private key"
+category = "iac"
+level = "warning"
+phase = 2
+files = ["**/*.tf", "**/*.tf.json", "**/*.tofu"]
+message = """
+A `tls_private_key` resource generates an RSA, ECDSA or Ed25519 key. The private key is
+also stored in the Terraform state in plain text."""
+remediation = """
+Issue keys from a managed CA or KMS instead of the Terraform state, keep lifetimes short
+and record the key in your crypto inventory so it can move to ML-DSA."""
+references = ["https://registry.terraform.io/providers/hashicorp/tls/latest/docs/resources/private_key"]
+[rule.match]
+type = "regex"
+pattern = '''\balgorithm\s*[=:]\s*"(RSA|ECDSA|ED25519)"'''
+if_file = '''tls_private_key'''
+
+[[rule.examples]]
+path = "infra/certs.tf"
+content = '''
+resource "tls_private_key" "ca" {
+  algorithm = "ECDSA"
+  ecdsa_curve = "P384"
+}
+'''
+expect = 1
+
+[[rule.examples]]
+path = "infra/kms.tf"
+content = '''
+resource "google_kms_crypto_key" "k" {
+  purpose = "ENCRYPT_DECRYPT"
+  version_template { algorithm = "GOOGLE_SYMMETRIC_ENCRYPTION" }
+}
+'''
+expect = 0
+
+[[rule]]
+id = "PQC-IAC-002"
+title = "Cloud KMS key for asymmetric encryption"
+category = "iac"
+level = "error"
+phase = 1
+files = ["**/*.tf", "**/*.tf.json", "**/*.tofu", "**/*.yaml", "**/*.yml", "**/*.json", "**/*.bicep", "**/*.ts", "**/*.py", "**/*.go"]
+message = """
+A KMS key is created for asymmetric encryption with RSA. Data encrypted to its public key
+is exposed to harvest-now-decrypt-later attacks."""
+remediation = """
+Use a symmetric KMS key (key wrapping with AES-256 is not affected by quantum key
+recovery) or a post-quantum KEM key spec once your provider offers ML-KEM."""
+references = ["https://cloud.google.com/kms/docs/algorithms", "https://docs.aws.amazon.com/kms/latest/developerguide/asymmetric-key-specs.html"]
+[rule.match]
+type = "regex"
+pattern = '''(\bRSA_DECRYPT_OAEP_\w+|["']?(key_usage|KeyUsage|keyUsage)["']?\s*[=:]\s*["']ENCRYPT_DECRYPT["'][^\n]*\bRSA_|\bRSAES_OAEP_SHA_(1|256)\b)'''
+
+[[rule.examples]]
+path = "infra/kms.tf"
+content = '''
+  version_template {
+    algorithm = "RSA_DECRYPT_OAEP_3072_SHA256"
+  }
+'''
+expect = 1
+
+[[rule.examples]]
+path = "infra/kms.tf"
+content = '''
+  version_template {
+    algorithm = "GOOGLE_SYMMETRIC_ENCRYPTION"
+  }
+'''
+expect = 0
+
+[[rule]]
+id = "PQC-IAC-003"
+title = "Cloud KMS key for classical signatures"
+category = "iac"
+level = "warning"
+phase = 2
+files = ["**/*.tf", "**/*.tf.json", "**/*.tofu", "**/*.yaml", "**/*.yml", "**/*.json", "**/*.bicep", "**/*.ts", "**/*.py", "**/*.go"]
+message = """
+A KMS key spec selects RSA or ECC signing. Signatures made with it can be forged once a
+cryptographically relevant quantum computer exists."""
+remediation = """
+Keep the key spec in one variable and track the provider's ML-DSA key specs. Plan the
+rotation: verifiers must accept both the old and the new key during the transition."""
+references = ["https://cloud.google.com/kms/docs/algorithms", "https://docs.aws.amazon.com/kms/latest/developerguide/asymmetric-key-specs.html"]
+[rule.match]
+type = "regex"
+pattern = '''\b(RSA_SIGN_(PSS|PKCS1)_\d+_SHA\d+|EC_SIGN_(P256|P384|SECP256K1)_SHA\d+|ECC_(NIST_P(256|384|521)|SECG_P256K1)|RSA_(2048|3072|4096))\b'''
+
+[[rule.examples]]
+path = "infra/signing.tf"
+content = '''
+resource "aws_kms_key" "sign" {
+  key_usage                = "SIGN_VERIFY"
+  customer_master_key_spec = "ECC_NIST_P256"
+}
+'''
+expect = 1
+
+[[rule.examples]]
+path = "infra/signing.tf"
+content = '''
+resource "aws_kms_key" "data" {
+  customer_master_key_spec = "SYMMETRIC_DEFAULT"
+}
+'''
+expect = 0
+
+[[rule]]
+id = "PQC-IAC-004"
+title = "Azure Key Vault classical key type"
+category = "iac"
+level = "warning"
+phase = 2
+files = ["**/*.tf", "**/*.tf.json", "**/*.tofu", "**/*.bicep", "**/*.json"]
+message = """
+An Azure Key Vault key is created with an RSA or EC key type. Signatures and key wrapping
+with these keys are broken by a cryptographically relevant quantum computer."""
+remediation = """
+Keep the key type in one parameter, prefer symmetric (oct-HSM) keys for wrapping and track
+Key Vault's post-quantum key types for signatures."""
+references = ["https://learn.microsoft.com/azure/key-vault/keys/about-keys"]
+[rule.match]
+type = "regex"
+pattern = '''\b(key_type|kty)["']?\s*[=:]\s*["'](RSA|RSA-HSM|EC|EC-HSM)["']'''
+
+[[rule.examples]]
+path = "infra/keyvault.tf"
+content = '''
+resource "azurerm_key_vault_key" "sign" {
+  key_type = "EC-HSM"
+  curve    = "P-256"
+}
+'''
+expect = 1
+
+[[rule.examples]]
+path = "infra/keyvault.tf"
+content = '''
+resource "azurerm_key_vault_key" "wrap" {
+  key_type = "oct-HSM"
+}
+'''
+expect = 0
+
+[[rule]]
+id = "PQC-IAC-005"
+title = "cert-manager certificate with a classical private key"
+category = "iac"
+level = "note"
+phase = 2
+files = ["**/*.yaml", "**/*.yml"]
+message = """
+A cert-manager Certificate requests an RSA, ECDSA or Ed25519 private key. This is an
+inventory finding: the certificate chain has to move to ML-DSA once clients support it."""
+remediation = """
+Keep certificates short-lived and automated so the algorithm switch is a manifest change.
+Nothing to do before your clients and CA support ML-DSA certificates."""
+references = ["https://cert-manager.io/docs/usage/certificate/"]
+[rule.match]
+type = "regex"
+pattern = '''^\s*algorithm\s*:\s*["']?(RSA|ECDSA|Ed25519)\b'''
+if_file = '''(?m)^kind:\s*Certificate\s*$'''
+
+[[rule.examples]]
+path = "deploy/cert.yaml"
+content = '''
+apiVersion: cert-manager.io/v1
+kind: Certificate
+spec:
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+'''
+expect = 1
+
+[[rule.examples]]
+path = "deploy/deployment.yaml"
+content = '''
+apiVersion: apps/v1
+kind: Deployment
+spec:
+  algorithm: ECDSA
+'''
+expect = 0

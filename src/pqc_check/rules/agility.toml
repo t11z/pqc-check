@@ -1,0 +1,90 @@
+# Crypto agility: places where a single classical algorithm is hardcoded so that adding a
+# post-quantum algorithm later means a code change in many places. Notes, not blockers by
+# default; raise their level in a custom pack if your migration plan requires it.
+
+[[rule]]
+id = "PQC-AGI-001"
+title = "Single classical JWT/JOSE algorithm hardcoded"
+category = "agility"
+level = "note"
+phase = 2
+files = [
+  "**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs", "**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts",
+  "**/*.py", "**/*.go", "**/*.rs", "**/*.java", "**/*.kt", "**/*.cs", "**/*.php", "**/*.rb",
+]
+exclude = [
+  "**/test/**", "**/tests/**", "**/__tests__/**", "**/spec/**", "**/testdata/**",
+  "**/src/test/**", "**/*.test.*", "**/*.spec.*", "**/test_*.py", "**/*_test.py",
+  "**/*_test.go", "**/*Tests/**", "**/Tests/**",
+]
+message = """
+A JWT/JOSE signature algorithm is hardcoded as a single classical value (RS*, PS*, ES*,
+EdDSA). Introducing ML-DSA later means touching every such place."""
+remediation = """
+Read the accepted algorithms from configuration, keep them as an allowlist and select the
+verification key by `kid`, so a new algorithm can be rolled out next to the old one."""
+references = ["https://datatracker.ietf.org/doc/draft-ietf-cose-dilithium/"]
+[rule.match]
+type = "regex"
+pattern = '''(\b(alg|algorithm)["']?\s*(:|=|===|!==|==|!=)\s*["'](RS|PS|ES)(256|384|512)K?["']|\b(alg|algorithm)["']?\s*(:|=|===|!==|==|!=)\s*["']EdDSA["']|\balgorithms["']?\s*[:=]\s*\[\s*["'](RS|PS|ES)(256|384|512)["']\s*\]|\bjwt\.SigningMethod(RS|PS|ES)(256|384|512)\b|\bAlgorithm\.(RS|PS|ES)(256|384|512)\b|\bSignatureAlgorithm\.(RS|PS|ES)(256|384|512)\b|\bSecurityAlgorithms\.(RsaSha|EcdsaSha)(256|384|512)\b)'''
+
+[[rule.examples]]
+path = "src/auth/verify.ts"
+content = '''
+if (header.alg !== "ES256") throw new Error("unexpected alg");
+'''
+expect = 1
+
+[[rule.examples]]
+path = "src/auth/sign.go"
+content = '''
+token := jwt.NewWithClaims(jwt.SigningMethodES256, claims)
+'''
+expect = 1
+
+[[rule.examples]]
+path = "src/auth/verify.ts"
+content = '''
+const { payload } = await jwtVerify(token, jwks, { algorithms: config.jwtAlgorithms });
+'''
+expect = 0
+
+[[rule]]
+id = "PQC-AGI-002"
+title = "Key filter hardcoded to a classical key type"
+category = "agility"
+level = "note"
+phase = 2
+files = [
+  "**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs", "**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts",
+  "**/*.py", "**/*.go", "**/*.rs", "**/*.java", "**/*.kt", "**/*.cs", "**/*.php", "**/*.rb",
+]
+exclude = [
+  "**/test/**", "**/tests/**", "**/__tests__/**", "**/spec/**", "**/testdata/**",
+  "**/src/test/**", "**/*.test.*", "**/*.spec.*", "**/test_*.py", "**/*_test.py",
+  "**/*_test.go", "**/*Tests/**", "**/Tests/**",
+]
+message = """
+Keys are filtered or validated against a single classical key type or curve (JWK `kty`
+RSA/EC/OKP, `crv` P-256/Ed25519). Post-quantum keys will be rejected by this check."""
+remediation = """
+Accept key types from configuration (for ML-DSA the JOSE drafts use `kty: AKP`) and test
+the code path with a second key type."""
+references = ["https://datatracker.ietf.org/doc/draft-ietf-cose-dilithium/"]
+[rule.match]
+type = "regex"
+pattern = '''\b(kty|crv)["']?\s*(===|!==|==|!=)\s*["'](RSA|EC|OKP|P-256|P-384|P-521|Ed25519|X25519|secp256k1)["']'''
+
+[[rule.examples]]
+path = "src/jwks.ts"
+content = '''
+const signingKeys = jwks.keys.filter((k) => k.kty === 'EC' && k.use === 'sig');
+'''
+expect = 1
+
+[[rule.examples]]
+path = "src/jwks.ts"
+content = '''
+const signingKeys = jwks.keys.filter((k) => allowedKty.has(k.kty) && k.use === 'sig');
+'''
+expect = 0

@@ -1,0 +1,6 @@
+# pqc-check scans itself. Rule packs, tests and docs contain patterns by design.
+[scan]
+exclude = ["src/pqc_check/rules/**", "tests/**", "docs/**", "README.md", "CONTRIBUTING.md"]
+
+[gate]
+fail_level = "note"

@@ -1,0 +1,322 @@
+# Key exchange: the only place where traffic recorded today can be decrypted later
+# ("harvest now, decrypt later"). Phase 1.
+
+[[rule]]
+id = "PQC-KEX-001"
+title = "Rust dependency enables the ring crypto provider"
+category = "kex"
+level = "error"
+phase = 1
+files = ["**/Cargo.toml"]
+message = """
+A dependency enables a `ring` feature. The rustls ring provider offers no hybrid
+post-quantum key exchange, so TLS connections made through it cannot negotiate
+X25519MLKEM768."""
+remediation = """
+Switch to the aws-lc-rs provider (for example the `aws-lc-rs` or `aws_lc_rs` feature,
+or rustls' `prefer-post-quantum`), which offers X25519MLKEM768 with X25519 as fallback."""
+references = [
+  "https://docs.rs/rustls-post-quantum",
+  "https://www.rfc-editor.org/info/rfc10024/",
+]
+[rule.match]
+type = "cargo-feature"
+features = '''ring|[a-z0-9_-]*[-_]ring'''
+
+[[rule.examples]]
+path = "Cargo.toml"
+content = '''
+[dependencies]
+lettre = { version = "0.11", default-features = false, features = ["smtp-transport", "ring"] }
+'''
+expect = 1
+
+[[rule.examples]]
+path = "crates/net/Cargo.toml"
+content = '''
+[dependencies.rustls]
+version = "0.23"
+default-features = false
+features = ["ring", "std"]
+'''
+expect = 1
+
+[[rule.examples]]
+path = "Cargo.toml"
+content = '''
+[dependencies]
+rustls = { version = "0.23", features = ["aws-lc-rs", "prefer-post-quantum"] }
+ring = "0.17"
+'''
+expect = 0
+
+[[rule]]
+id = "PQC-KEX-002"
+title = "Rust code installs the rustls ring provider"
+category = "kex"
+level = "error"
+phase = 1
+files = ["**/*.rs"]
+exclude = [
+  "**/test/**", "**/tests/**", "**/__tests__/**", "**/spec/**", "**/testdata/**",
+  "**/src/test/**", "**/*.test.*", "**/*.spec.*", "**/test_*.py", "**/*_test.py",
+  "**/*_test.go", "**/*Tests/**", "**/Tests/**",
+]
+message = """
+The code selects `rustls::crypto::ring` as crypto provider. It offers no hybrid
+post-quantum key exchange."""
+remediation = """
+Use `rustls::crypto::aws_lc_rs::default_provider()` (X25519MLKEM768 is in its default
+groups) or a provider that offers ML-KEM hybrids."""
+references = ["https://docs.rs/rustls-post-quantum"]
+[rule.match]
+type = "regex"
+pattern = '''\bcrypto::ring::'''
+
+[[rule.examples]]
+path = "src/tls.rs"
+content = '''
+let _ = rustls::crypto::ring::default_provider().install_default();
+'''
+expect = 1
+
+[[rule.examples]]
+path = "src/tls.rs"
+content = '''
+let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+'''
+expect = 0
+
+[[rule]]
+id = "PQC-KEX-010"
+title = "SSH key-exchange list offers only classical algorithms"
+category = "kex"
+level = "error"
+phase = 1
+files = [
+  "**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs", "**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts",
+  "**/*.py", "**/*.go", "**/*.rs", "**/*.java", "**/*.kt", "**/*.scala", "**/*.cs", "**/*.php",
+  "**/*.rb", "**/*.swift", "**/*.c", "**/*.h", "**/*.cpp", "**/*.ex", "**/*.exs",
+  "**/*.yaml", "**/*.yml", "**/*.json", "**/*.toml",
+]
+exclude = [
+  "**/test/**", "**/tests/**", "**/__tests__/**", "**/spec/**", "**/testdata/**",
+  "**/src/test/**", "**/*.test.*", "**/*.spec.*", "**/test_*.py", "**/*_test.py",
+  "**/*_test.go", "**/*Tests/**", "**/Tests/**",
+]
+once_per_file = true
+message = """
+An explicit SSH key-exchange list names classical algorithms (curve25519, ECDH, finite-field
+DH) and no hybrid post-quantum method."""
+remediation = """
+Put mlkem768x25519-sha256 (OpenSSH 9.9+) and sntrup761x25519-sha512 first and keep the
+classical entries as fallback. If the SSH library cannot do hybrid KEX, plan a library change."""
+references = [
+  "https://www.rfc-editor.org/rfc/rfc9941.html",
+  "https://www.openssh.com/pq.html",
+]
+[rule.match]
+type = "regex"
+pattern = '''["'](curve25519-sha256(@libssh\.org)?|ecdh-sha2-nistp(256|384|521)|diffie-hellman-group(1|14|15|16|17|18)(-sha(1|256|512))?|diffie-hellman-group-exchange-sha(1|256))["']'''
+unless_file = '''mlkem768x25519-sha256|mlkem768nistp256-sha256|mlkem1024nistp384-sha384|sntrup761x25519-sha512'''
+
+[[rule.examples]]
+path = "src/ssh/algorithms.ts"
+content = '''
+export const KEX = [
+  'curve25519-sha256',
+  'ecdh-sha2-nistp256',
+  'diffie-hellman-group14-sha256',
+];
+'''
+expect = 1
+
+[[rule.examples]]
+path = "src/ssh/algorithms.ts"
+content = '''
+export const KEX = [
+  'mlkem768x25519-sha256',
+  'sntrup761x25519-sha512',
+  'curve25519-sha256',
+];
+'''
+expect = 0
+
+[[rule]]
+id = "PQC-KEX-011"
+title = "OpenSSH KexAlgorithms replaces the defaults without a hybrid method"
+category = "kex"
+level = "error"
+phase = 1
+files = [
+  "**/*ssh*config*", "**/*.conf", "**/*.tpl", "**/*.j2", "**/*.tmpl", "**/*.sh", "**/*.bash",
+  "**/*.yaml", "**/*.yml", "**/*.tf", "**/Dockerfile*", "**/Containerfile*", "**/Makefile",
+]
+exclude = [
+  "**/test/**", "**/tests/**", "**/__tests__/**", "**/spec/**", "**/testdata/**",
+  "**/src/test/**", "**/*.test.*", "**/*.spec.*", "**/test_*.py", "**/*_test.py",
+  "**/*_test.go", "**/*Tests/**", "**/Tests/**",
+]
+message = """
+A `KexAlgorithms` setting replaces OpenSSH's default list (which includes hybrid
+post-quantum methods since OpenSSH 9.0) with classical algorithms only."""
+remediation = """
+List mlkem768x25519-sha256 and sntrup761x25519-sha512 first, or use `KexAlgorithms +...`
+to append to the defaults instead of replacing them."""
+references = ["https://www.openssh.com/pq.html"]
+[rule.match]
+type = "regex"
+pattern = '''\bKexAlgorithms[\s=]'''
+unless_line = '''mlkem768x25519|sntrup761x25519|KexAlgorithms[\s=]+["']?\+'''
+flags = ["i"]
+
+[[rule.examples]]
+path = "etc/ssh/sshd_config"
+content = '''
+KexAlgorithms curve25519-sha256,ecdh-sha2-nistp256
+'''
+expect = 1
+
+[[rule.examples]]
+path = "deploy/cloud-init.yaml"
+content = '''
+- ssh -o KexAlgorithms=diffie-hellman-group14-sha256 host
+'''
+expect = 1
+
+[[rule.examples]]
+path = "etc/ssh/sshd_config"
+content = '''
+KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,curve25519-sha256
+KexAlgorithms +diffie-hellman-group14-sha256
+'''
+expect = 0
+
+[[rule]]
+id = "PQC-KEX-020"
+title = "TLS capped below 1.3"
+category = "kex"
+level = "error"
+phase = 1
+files = [
+  "**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs", "**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts",
+  "**/*.py", "**/*.go", "**/*.rs", "**/*.java", "**/*.kt", "**/*.scala", "**/*.cs", "**/*.php",
+  "**/*.rb", "**/*.ps1", "**/*.psm1",
+  "**/*.yaml", "**/*.yml", "**/*.json", "**/*.toml", "**/*.conf", "**/*.cnf", "**/*.cfg",
+  "**/*.ini", "**/*.properties", "**/*.tpl", "**/*.j2", "**/*.tmpl", "**/*.sh",
+  "**/Caddyfile*", "**/*nginx*", "**/*haproxy*", "**/*httpd*", "**/*apache*",
+]
+exclude = [
+  "**/test/**", "**/tests/**", "**/__tests__/**", "**/spec/**", "**/testdata/**",
+  "**/src/test/**", "**/*.test.*", "**/*.spec.*", "**/test_*.py", "**/*_test.py",
+  "**/*_test.go", "**/*Tests/**", "**/Tests/**",
+]
+message = """
+TLS is limited to version 1.2 or lower. Hybrid post-quantum key exchange is defined for
+TLS 1.3 only, so these connections can never use it."""
+remediation = """
+Allow TLS 1.3 (keep 1.2 as a minimum if clients need it) and let the library negotiate
+X25519MLKEM768."""
+references = ["https://www.rfc-editor.org/info/rfc10024/"]
+[rule.match]
+type = "regex"
+pattern = '''(\bmaxVersion\s*[:=]\s*["']?(TLSv1(\.[012])?|VersionTLS1[012])["']?|\bMaxVersion\s*[:=]\s*tls\.VersionTLS1[012]\b|\bmaximum_version\s*=\s*ssl\.TLSVersion\.TLSv1(_[12])?\b|\bssl\.PROTOCOL_TLSv1(_[12])?\b|^\s*ssl_protocols\b(?![^;#]*TLSv1\.3)|^\s*SSLProtocol\b(?![^#]*(TLSv1\.3|(?<!-)\ball\b))|\bSslProtocols\.Tls1[12]?\b(?![^;]*Tls13)|SecurityProtocolType\]::Tls1[12]?\b(?!.*Tls13)|\btls_maximum_protocol_version\s*:\s*TLSv1_[012]\b|\bssl-max-ver\s+TLSv1\.[012]\b|\bjdk\.tls\.(client|server)\.protocols\s*=\s*["']?TLSv1(\.[12])?["']?\s*$|with_protocol_versions\s*\(\s*&\[\s*&(rustls::version::)?TLS12\s*\]|\bprotocols\s+tls1\.[0-3]\s+tls1\.[0-2]\b)'''
+
+[[rule.examples]]
+path = "server.js"
+content = '''
+const server = tls.createServer({ key, cert, maxVersion: 'TLSv1.2' });
+'''
+expect = 1
+
+[[rule.examples]]
+path = "nginx/site.conf"
+content = '''
+ssl_protocols TLSv1.2;
+'''
+expect = 1
+
+[[rule.examples]]
+path = "main.go"
+content = '''
+cfg := &tls.Config{MinVersion: tls.VersionTLS12, MaxVersion: tls.VersionTLS12}
+'''
+expect = 1
+
+[[rule.examples]]
+path = "nginx/site.conf"
+content = '''
+ssl_protocols TLSv1.2 TLSv1.3;
+'''
+expect = 0
+
+[[rule.examples]]
+path = "main.go"
+content = '''
+cfg := &tls.Config{MinVersion: tls.VersionTLS12}
+'''
+expect = 0
+
+[[rule]]
+id = "PQC-KEX-021"
+title = "TLS key-exchange groups pinned without a hybrid group"
+category = "kex"
+level = "error"
+phase = 1
+files = [
+  "**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs", "**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts",
+  "**/*.py", "**/*.go", "**/*.rs", "**/*.java", "**/*.kt", "**/*.scala", "**/*.cs", "**/*.php",
+  "**/*.rb", "**/*.c", "**/*.h", "**/*.cc", "**/*.cpp",
+  "**/*.yaml", "**/*.yml", "**/*.json", "**/*.toml", "**/*.conf", "**/*.cnf", "**/*.cfg",
+  "**/*.ini", "**/*.properties", "**/*.tpl", "**/*.j2", "**/*.tmpl", "**/*.sh",
+  "**/*nginx*", "**/*haproxy*", "**/*httpd*", "**/*apache*",
+]
+exclude = [
+  "**/test/**", "**/tests/**", "**/__tests__/**", "**/spec/**", "**/testdata/**",
+  "**/src/test/**", "**/*.test.*", "**/*.spec.*", "**/test_*.py", "**/*_test.py",
+  "**/*_test.go", "**/*Tests/**", "**/Tests/**",
+]
+message = """
+The TLS key-exchange groups (curves) are set explicitly and include no ML-KEM hybrid. An
+explicit list overrides library defaults that would otherwise offer X25519MLKEM768."""
+remediation = """
+Put X25519MLKEM768 first and keep X25519 as fallback (for example
+`X25519MLKEM768:X25519`), or remove the explicit list and rely on a PQC-capable default
+(OpenSSL 3.5+, Go 1.24+, rustls with aws-lc-rs)."""
+references = [
+  "https://www.rfc-editor.org/info/rfc10024/",
+  "https://docs.openssl.org/master/man7/EVP_PKEY-MLX-KEM/",
+]
+[rule.match]
+type = "regex"
+pattern = '''(\becdhCurve\s*[:=]|\bcurve_?preferences\s*[:=]|\bset_ecdh_curve\s*\(|\bSSL_(CTX_)?set1_(groups|curves)(_list)?\s*\(|^\s*ssl_ecdh_curve\b|\bSSLOpenSSLConfCmd\s+(Curves|Groups)\b|\bssl-default-(bind|server)-curves\b|\becdh_curves\s*:|^\s*(Groups|Curves)\s*=\s*[^\n]*(X25519|X448|P-?256|P-?384|P-?521|secp\d+r1|prime256v1)|\bwith_kx_groups\b|\bkx_groups\s*[:=]|\bjdk\.tls\.namedGroups\b|\bsupported_groups\s*[:=])'''
+unless_file = '''mlkem'''
+flags = ["i"]
+
+[[rule.examples]]
+path = "server.ts"
+content = '''
+https.createServer({ key, cert, ecdhCurve: 'X25519:P-256' }, app);
+'''
+expect = 1
+
+[[rule.examples]]
+path = "conf/nginx.conf"
+content = '''
+ssl_ecdh_curve X25519:prime256v1;
+'''
+expect = 1
+
+[[rule.examples]]
+path = "tls.go"
+content = '''
+cfg := &tls.Config{CurvePreferences: []tls.CurveID{tls.X25519MLKEM768, tls.X25519}}
+'''
+expect = 0
+
+[[rule.examples]]
+path = "conf/nginx.conf"
+content = '''
+ssl_ecdh_curve X25519MLKEM768:X25519;
+'''
+expect = 0

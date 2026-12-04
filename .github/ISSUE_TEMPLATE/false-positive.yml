@@ -1,0 +1,30 @@
+name: False positive or false negative
+description: A rule fires where it should not, or misses a case it should catch.
+labels: [rules]
+body:
+  - type: input
+    id: rule
+    attributes:
+      label: Rule id
+      placeholder: PQC-KEX-021
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: Minimal synthetic sample
+      description: Reduce it to a few lines and remove anything from real systems (hosts, keys, names).
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result and why
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: pqc-check version
+      placeholder: "0.1.0"
